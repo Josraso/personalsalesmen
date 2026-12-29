@@ -2,7 +2,7 @@
 /**
  * Personal Salesmen Module for PrestaShop 8 & 9
  *
- * @author    Your Name
+ * @author    josra
  * @copyright 2025
  * @license   MIT
  */
@@ -13,6 +13,7 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
+require_once dirname(__FILE__) . '/classes/PersonalsalesmenUpdater.php';
 require_once __DIR__ . '/vendor/autoload.php';
 
 use PrestaShop\Module\PersonalSalesmen\Service\AccessControlService;
@@ -28,8 +29,8 @@ class PersonalSalesmen extends Module
     {
         $this->name = 'personalsalesmen';
         $this->tab = 'administration';
-        $this->version = '5.0.0';
-        $this->author = 'Community';
+        $this->version = '5.0.2';
+        $this->author = 'josra';
         $this->need_instance = 1;
         $this->bootstrap = true;
 
@@ -68,6 +69,7 @@ class PersonalSalesmen extends Module
             && $this->registerHook('actionAddressGridQueryBuilderModifier')
             && $this->registerHook('actionValidateOrder')
             && $this->registerHook('displayBackOfficeHeader')
+            && $this->getUpdater()->registerHooks()
             && $this->installTab();
     }
 
@@ -76,12 +78,19 @@ class PersonalSalesmen extends Module
      */
     public function uninstall(): bool
     {
+        // Avisar al servidor de actualizaciones
+        $this->getUpdater()->notifyUninstall();
+
         // Eliminar tablas
         require_once __DIR__ . '/sql/uninstall.php';
 
         // Eliminar configuración
         Configuration::deleteByName('PSM_RESTRICTION_ENABLED');
         Configuration::deleteByName('PSM_EMAIL_NOTIFICATIONS');
+        Configuration::deleteByName('PERSONALSALESMEN_UPD_TS');
+        Configuration::deleteByName('PERSONALSALESMEN_UPD_INFO');
+        Configuration::deleteByName('PERSONALSALESMEN_UPD_SU');
+        Configuration::deleteByName('PERSONALSALESMEN_UPD_LT');
 
         // Desinstalar tab
         $this->uninstallTab();
@@ -126,7 +135,8 @@ class PersonalSalesmen extends Module
      */
     public function getContent(): string
     {
-        $output = '';
+        $updater = $this->getUpdater();
+        $output = $updater->processRequest();
 
         // Procesar formulario
         if (Tools::isSubmit('submitPersonalSalesmenConfig')) {
@@ -136,7 +146,13 @@ class PersonalSalesmen extends Module
             $output .= $this->displayConfirmation($this->trans('Settings updated successfully.', [], 'Modules.Personalsalesmen.Admin'));
         }
 
-        return $output . $this->renderConfigForm();
+        $form = $this->renderConfigForm();
+        $info = $updater->getInfo();
+        $panel = $updater->renderPanel();
+
+        return !empty($info['update_available'])
+            ? $output . $panel . $form
+            : $output . $form . $panel;
     }
 
     /**
@@ -207,6 +223,9 @@ class PersonalSalesmen extends Module
      */
     public function hookActionAdminControllerSetMedia(): void
     {
+        // Aviso al servidor de actualizaciones
+        $this->getUpdater()->maybePing();
+
         $controller = $this->context->controller->controller_name ?? '';
         $protectedControllers = ['AdminOrders', 'AdminCustomers', 'AdminAddresses'];
 
@@ -230,6 +249,22 @@ class PersonalSalesmen extends Module
                 Tools::redirectAdmin($this->context->link->getAdminLink($controller));
             }
         }
+    }
+
+    /**
+     * Actualizaciones desde el servidor
+     */
+    public function getUpdater()
+    {
+        return new PersonalsalesmenUpdater($this);
+    }
+
+    /**
+     * Hook (PS 8.1+): la version nueva aparece en Gestor de modulos > Actualizaciones
+     */
+    public function hookActionListModules($params)
+    {
+        return $this->getUpdater()->getNativeModuleList();
     }
 
     /**

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<module>
+    <name>personalsalesmen</name>
+    <displayName><![CDATA[Personal Salesmen]]></displayName>
+    <version><![CDATA[5.0.2]]></version>
+    <description><![CDATA[Assign customers and groups to specific employees. Employees only see their assigned data.]]></description>
+    <author><![CDATA[josra]]></author>
+    <tab><![CDATA[administration]]></tab>
+    <is_configurable>1</is_configurable>
+    <need_instance>1</need_instance>
+    <limited_countries></limited_countries>
+</module>
