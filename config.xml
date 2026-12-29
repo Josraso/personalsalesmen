@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<module>
+    <name>personalsalesmen</name>
+    <displayName><![CDATA[Comerciales: clientes, ventas y comisiones]]></displayName>
+    <version><![CDATA[6.1.0]]></version>
+    <description><![CDATA[Asigna clientes a tus comerciales, limita lo que ve cada uno y calcula sus ventas y comisiones.]]></description>
+    <author><![CDATA[josra]]></author>
+    <tab><![CDATA[administration]]></tab>
+    <is_configurable>1</is_configurable>
+    <need_instance>0</need_instance>
+    <limited_countries></limited_countries>
+</module>
