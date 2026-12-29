@@ -1,5 +1,15 @@
 # Cambios
 
+## 6.1.0 — 2026-12-30
+
+- El módulo crea solo el perfil «Comercial (sus clientes)», con los permisos justos. Ya no hay que preparar perfiles a mano.
+- Al añadir un comercial se le da ese perfil, y también se puede crear un empleado nuevo directamente como comercial.
+- Página «Mis ventas» para el comercial: sus ventas, su comisión, lo cobrado, lo que se le debe y sus clientes sin comprar. Es lo primero que ve al entrar.
+- En Ajustes se elige qué puede hacer un comercial y qué menús de otros módulos puede usar.
+- Vuelta atrás: cada empleado recupera el perfil que tenía, uno a uno, todos con un botón o al desinstalar.
+- Corregido: en PrestaShop 1.7 y 8, un perfil sin permiso sobre este módulo podía ver los clientes y pedidos de todos.
+- Corregido: la campana de avisos enseñaba pedidos y clientes de otros comerciales.
+
 ## 6.0.0 — 2026-12-29
 
 Módulo rehecho por completo. Funciona en PrestaShop 1.7.8, 8 y 9.

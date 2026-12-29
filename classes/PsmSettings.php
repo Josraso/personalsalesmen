@@ -14,6 +14,10 @@ class PsmSettings
     private static $defaults = [
         'PSM_RESTRICTED_PROFILES' => '',
         'PSM_MANAGER_PROFILES' => '',
+        'PSM_PROFILE_ID' => 0,
+        'PSM_PROFILE_AREAS' => 'orders,orders_create,customers,customers_edit,carts',
+        'PSM_PROFILE_MENUS' => '',
+        'PSM_PROFILE_SAVED' => '',
         'PSM_BLOCK_STATS' => 1,
         'PSM_EMAIL_NOTIFICATIONS' => 1,
         'PSM_COMMISSION_BASE' => 'products',

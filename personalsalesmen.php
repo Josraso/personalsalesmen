@@ -17,6 +17,7 @@ require_once dirname(__FILE__) . '/classes/PsmSettings.php';
 require_once dirname(__FILE__) . '/classes/PsmAssignments.php';
 require_once dirname(__FILE__) . '/classes/PsmCommissions.php';
 require_once dirname(__FILE__) . '/classes/PsmAccess.php';
+require_once dirname(__FILE__) . '/classes/PsmProfile.php';
 require_once dirname(__FILE__) . '/classes/PsmNotifier.php';
 require_once dirname(__FILE__) . '/classes/PsmBackoffice.php';
 
@@ -26,7 +27,7 @@ class Personalsalesmen extends Module
     {
         $this->name = 'personalsalesmen';
         $this->tab = 'administration';
-        $this->version = '6.0.0';
+        $this->version = '6.1.0';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -36,7 +37,7 @@ class Personalsalesmen extends Module
 
         $this->displayName = $this->l('Comerciales: clientes, ventas y comisiones');
         $this->description = $this->l('Asigna clientes a tus comerciales, limita lo que ve cada uno y calcula sus ventas y comisiones.');
-        $this->confirmUninstall = $this->l('Se borrarán las asignaciones, las comisiones y los pagos registrados. ¿Seguro que quieres desinstalar?');
+        $this->confirmUninstall = $this->l('Se borrarán las asignaciones, las comisiones y los pagos registrados, y cada empleado volverá al perfil que tenía antes de ser comercial. ¿Seguro que quieres desinstalar?');
     }
 
     /* ------------------------------------------------------------------ */
@@ -70,6 +71,7 @@ class Personalsalesmen extends Module
             'displayAdminOrderSide',
             'dashboardZoneOne',
             'displayCustomerAccount',
+            'displayBackOfficeHeader',
             // Pedidos y clientes nuevos
             'actionObjectOrderAddAfter',
             'actionValidateOrder',
@@ -80,6 +82,9 @@ class Personalsalesmen extends Module
             // Limpieza
             'actionObjectCustomerDeleteAfter',
             'actionObjectEmployeeDeleteAfter',
+            'actionObjectEmployeeAddAfter',
+            'actionObjectEmployeeUpdateAfter',
+            'actionModuleInstallAfter',
             'actionObjectGroupDeleteAfter',
         ];
     }
@@ -101,6 +106,7 @@ class Personalsalesmen extends Module
         return parent::install()
             && PsmInstaller::installTables()
             && PsmSettings::installDefaults()
+            && PsmProfile::ensure()
             && $this->registerMissingHooks();
     }
 
@@ -108,12 +114,36 @@ class Personalsalesmen extends Module
     {
         $this->getUpdater()->notifyUninstall();
 
+        // Antes que las tablas: en ellas está el perfil que tenía cada empleado
+        PsmProfile::undo();
+        PsmProfile::removeTab();
         PsmSettings::deleteAll();
         foreach (['TS', 'INFO', 'SU', 'LT'] as $key) {
             Configuration::deleteByName('PERSONALSALESMEN_UPD_' . $key);
         }
 
         return PsmInstaller::dropTables() && parent::uninstall();
+    }
+
+    /** Sin el módulo nadie limita los listados: el perfil Comercial se queda sin permisos hasta volver a activarlo */
+    public function disable($force_all = false)
+    {
+        $ok = parent::disable($force_all);
+        if (!Db::getInstance()->getValue('SELECT active FROM `' . _DB_PREFIX_ . 'module` WHERE name = \'personalsalesmen\'')) {
+            PsmProfile::suspend();
+        }
+
+        return $ok;
+    }
+
+    public function enable($force_all = false)
+    {
+        $ok = parent::enable($force_all);
+        if ($ok) {
+            PsmProfile::resume();
+        }
+
+        return $ok;
     }
 
     public function getUpdater()
@@ -152,6 +182,7 @@ class Personalsalesmen extends Module
     {
         // Autorreparación: por si se han subido los archivos por FTP sin reinstalar
         PsmInstaller::installTables();
+        PsmProfile::ensure();
         $this->registerMissingHooks();
         PsmSettings::rememberAdminDir();
 
@@ -172,6 +203,17 @@ class Personalsalesmen extends Module
         }
 
         return $output . $content . ($page->getTab() === 'settings' ? $updater->renderPanel() : '');
+    }
+
+    /** «Mis ventas» no le sirve a quien no es comercial: se le quita del menú */
+    public function hookDisplayBackOfficeHeader($params)
+    {
+        $employee = $this->context->employee;
+        if (!Validate::isLoadedObject($employee) || PsmAssignments::isSalesman((int) $employee->id)) {
+            return '';
+        }
+
+        return '<style>#tab-' . PsmProfile::TAB . '{display:none!important}</style>';
     }
 
     /** Pinta una plantilla del módulo */
@@ -488,6 +530,21 @@ class Personalsalesmen extends Module
     {
         // Sus ventas y pagos se conservan; solo se quita su cartera
         PsmAssignments::deleteBy('id_employee', (int) $params['object']->id);
+    }
+
+    public function hookActionObjectEmployeeAddAfter($params)
+    {
+        PsmProfile::onEmployeeSaved($params['object']);
+    }
+
+    public function hookActionObjectEmployeeUpdateAfter($params)
+    {
+        PsmProfile::onEmployeeSaved($params['object']);
+    }
+
+    public function hookActionModuleInstallAfter($params)
+    {
+        PsmProfile::grantModules();
     }
 
     public function hookActionObjectGroupDeleteAfter($params)

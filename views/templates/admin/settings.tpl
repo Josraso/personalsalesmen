@@ -10,14 +10,14 @@
     <div class="form-group">
       <label class="control-label col-lg-4">{l s='Perfiles que solo ven a sus clientes' mod='personalsalesmen'}</label>
       <div class="col-lg-8">
-        {foreach $psm_profiles as $row}<div class="checkbox"><label><input type="checkbox" name="restricted[]" value="{$row.id_profile|intval}"{if in_array($row.id_profile, $psm_restricted)} checked{/if}> {$row.name|escape:'html':'UTF-8'}</label></div>{foreachelse}<p class="help-block">{l s='Solo existe el perfil SuperAdmin, que siempre lo ve todo. Crea otro perfil en Parámetros avanzados > Equipo.' mod='personalsalesmen'}</p>{/foreach}
-        <p class="help-block">{l s='Los empleados de un perfil marcado que no tengan clientes asignados no verán ninguno. No marques almacén ni administración.' mod='personalsalesmen'}</p>
+        {foreach $psm_profiles as $row}<div class="checkbox"><label><input type="checkbox" name="restricted[]" value="{$row.id_profile|intval}"{if in_array($row.id_profile, $psm_restricted)} checked{/if}{if $row.own} disabled{/if}> {$row.name|escape:'html':'UTF-8'}</label></div>{foreachelse}<p class="help-block">{l s='Solo existe el perfil SuperAdmin, que siempre lo ve todo. Crea otro perfil en Parámetros avanzados > Equipo.' mod='personalsalesmen'}</p>{/foreach}
+        <p class="help-block">{l s='Los empleados de un perfil marcado que no tengan clientes asignados no verán ninguno. El perfil Comercial del módulo está siempre limitado. No marques almacén ni administración.' mod='personalsalesmen'}</p>
       </div>
     </div>
     <div class="form-group">
       <label class="control-label col-lg-4">{l s='Perfiles que gestionan los comerciales' mod='personalsalesmen'}</label>
       <div class="col-lg-8">
-        {foreach $psm_profiles as $row}<div class="checkbox"><label><input type="checkbox" name="managers[]" value="{$row.id_profile|intval}"{if in_array($row.id_profile, $psm_managers)} checked{/if}> {$row.name|escape:'html':'UTF-8'}</label></div>{/foreach}
+        {foreach $psm_profiles as $row}<div class="checkbox"><label><input type="checkbox" name="managers[]" value="{$row.id_profile|intval}"{if $row.own} disabled{/if}{if in_array($row.id_profile, $psm_managers)} checked{/if}> {$row.name|escape:'html':'UTF-8'}</label></div>{/foreach}
         <p class="help-block">{l s='Además del SuperAdmin. Pueden asignar clientes y ver las comisiones de todos. Para abrir esta página necesitan también permiso de PrestaShop sobre Módulos. Un perfil restringido no puede gestionar.' mod='personalsalesmen'}</p>
       </div>
     </div>

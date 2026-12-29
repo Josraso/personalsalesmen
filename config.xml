@@ -2,7 +2,7 @@
 <module>
     <name>personalsalesmen</name>
     <displayName><![CDATA[Comerciales: clientes, ventas y comisiones]]></displayName>
-    <version><![CDATA[6.0.0]]></version>
+    <version><![CDATA[6.1.0]]></version>
     <description><![CDATA[Asigna clientes a tus comerciales, limita lo que ve cada uno y calcula sus ventas y comisiones.]]></description>
     <author><![CDATA[josra]]></author>
     <tab><![CDATA[administration]]></tab>

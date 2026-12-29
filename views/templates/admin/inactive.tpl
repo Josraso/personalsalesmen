@@ -1,4 +1,4 @@
-<form method="post" action="{$psm_action|escape:'html':'UTF-8'}" class="panel form-inline">
+{if !$psm_own}<form method="post" action="{$psm_action|escape:'html':'UTF-8'}" class="panel form-inline">
   <div class="panel-heading"><i class="icon-bell"></i> {l s='Aviso' mod='personalsalesmen'}</div>
   {l s='Avisar cuando un cliente lleve más de' mod='personalsalesmen'}
   <input type="number" name="days" min="1" value="{$psm_days|intval}" class="form-control" style="width:90px;display:inline-block" required> {l s='días sin comprar.' mod='personalsalesmen'}
@@ -10,16 +10,16 @@
   </select>
   <button type="submit" name="psm_save_inactive" value="1" class="btn btn-primary">{l s='Guardar' mod='personalsalesmen'}</button>
   <button type="submit" name="psm_send_inactive" value="1" class="btn btn-default" onclick="return confirm('{l s='¿Enviar ahora el correo a todos los comerciales?' mod='personalsalesmen' js=1}');"><i class="icon-envelope"></i> {l s='Enviar ahora' mod='personalsalesmen'}</button>
-</form>
+</form>{/if}
 
 <div class="panel">
   <div class="panel-heading"><i class="icon-time"></i> {l s='Clientes sin comprar' mod='personalsalesmen'} <span class="badge">{$psm_pagination.total|intval}</span></div>
   <form method="get" action="{$psm_form.action|escape:'html':'UTF-8'}" class="form-inline">
     {include file='./hidden.tpl' psm_hidden=$psm_form.hidden}
-    <select name="psm_employee" class="form-control" style="width:auto;display:inline-block" onchange="this.form.submit()">
+    {if !$psm_own}<select name="psm_employee" class="form-control" style="width:auto;display:inline-block" onchange="this.form.submit()">
       <option value="">{l s='Todos los comerciales' mod='personalsalesmen'}</option>
       {foreach $psm_salesmen as $row}<option value="{$row.id_employee|intval}"{if $psm_employee == $row.id_employee} selected{/if}>{$row.name|escape:'html':'UTF-8'}</option>{/foreach}
-    </select>
+    </select>{/if}
     <a class="btn btn-default" href="{$psm_export_url|escape:'html':'UTF-8'}"><i class="icon-download"></i> {l s='Descargar en CSV' mod='personalsalesmen'}</a>
   </form>
   {if $psm_rows}
@@ -31,6 +31,6 @@
     </div>
     {include file='./pagination.tpl'}
   {else}
-    <p class="help-block">{l s='Ningún cliente con comercial lleva tanto tiempo sin comprar.' mod='personalsalesmen'}</p>
+    <p class="help-block">{l s='Ningún cliente con comercial lleva tanto tiempo sin comprar.' mod='personalsalesmen'} ({$psm_days|intval} {l s='días' mod='personalsalesmen'})</p>
   {/if}
 </div>

@@ -18,6 +18,9 @@ class PsmBackoffice
     private $tab = 'summary';
     private $messages = '';
 
+    /** Comercial que mira sus propios datos: 0 en la configuración */
+    private $own = 0;
+
     public function __construct($module)
     {
         $this->module = $module;
@@ -36,7 +39,14 @@ class PsmBackoffice
 
     private function url(array $params = [])
     {
-        return $this->module->getModuleUrl(array_merge(['psm_tab' => $this->tab], $params));
+        $params = array_merge(['psm_tab' => $this->tab], $params);
+        if ($this->own) {
+            $url = $this->context->link->getAdminLink(PsmProfile::TAB);
+
+            return $url . (strpos($url, '?') === false ? '?' : '&') . http_build_query($params);
+        }
+
+        return $this->module->getModuleUrl($params);
     }
 
     public function run()
@@ -68,6 +78,31 @@ class PsmBackoffice
             . $content;
     }
 
+    /** «Mis ventas»: solo lectura y siempre con los datos del propio empleado, diga lo que diga la dirección */
+    public function runOwn($idEmployee)
+    {
+        if (!PsmAssignments::isSalesman($idEmployee)) {
+            return $this->module->displayWarning($this->l('Esta página es para los comerciales. Un administrador puede añadirte en Módulos > Comerciales > Configurar.'));
+        }
+        $this->own = (int) $idEmployee;
+        $this->tab = Tools::getValue('psm_tab') === 'inactive' ? 'inactive' : 'summary';
+        if (Tools::getValue('psm_export')) {
+            $this->export();
+        }
+        $links = [];
+        foreach (['summary' => $this->l('Mis ventas y comisión'), 'inactive' => $this->l('Mis clientes sin comprar')] as $key => $label) {
+            $links[] = ['label' => $label, 'url' => $this->url(['psm_tab' => $key]), 'active' => $key === $this->tab];
+        }
+
+        return $this->module->renderTpl('admin/tabs.tpl', ['psm_tabs' => $links])
+            . ($this->tab === 'inactive' ? $this->renderInactive() : $this->renderSalesman($this->own));
+    }
+
+    private function employeeId()
+    {
+        return $this->own ?: (int) Tools::getValue('psm_employee');
+    }
+
     /* ------------------------------------------------------------------ */
     /* Acciones                                                            */
     /* ------------------------------------------------------------------ */
@@ -94,6 +129,12 @@ class PsmBackoffice
         }
         $actions = [
             'psm_add_salesman' => 'processAddSalesman',
+            'psm_new_salesman' => 'processNewSalesman',
+            'psm_give_profile' => 'processGiveProfile',
+            'psm_take_profile' => 'processTakeProfile',
+            'psm_save_profile' => 'processSaveProfile',
+            'psm_create_profile' => 'processCreateProfile',
+            'psm_undo_profile' => 'processUndoProfile',
             'psm_remove_salesman' => 'processRemoveSalesman',
             'psm_save_salesman' => 'processSaveSalesman',
             'psm_add_payment' => 'processAddPayment',
@@ -162,8 +203,74 @@ class PsmBackoffice
     private function processAddSalesman()
     {
         $id = (int) Tools::getValue('id_employee');
+        if (!$this->validEmployee($id)) {
+            return;
+        }
+        $this->result(PsmAssignments::addSalesman($id), $this->l('Comercial añadido. Ponle su comisión en «Ver ficha» y asígnale clientes.'));
+        if (Tools::getValue('with_profile')) {
+            $this->giveProfile($id);
+        }
+        PsmProfile::grantOwnPages();
+    }
+
+    private function giveProfile($id)
+    {
+        if ((int) (new Employee($id))->id_profile === (int) _PS_ADMIN_PROFILE_) {
+            $this->messages .= $this->module->displayWarning($this->l('Es SuperAdmin, así que se le deja su perfil y sigue viéndolo todo.'));
+        } elseif (!PsmProfile::getId()) {
+            $this->error($this->l('El perfil Comercial no existe. Créalo en la pestaña Ajustes.'));
+        } else {
+            $this->result(PsmProfile::giveTo($id), $this->l('Ya tiene el perfil Comercial: al entrar verá «Mis ventas» y solo a sus clientes.'));
+        }
+    }
+
+    private function processGiveProfile()
+    {
+        $id = (int) Tools::getValue('psm_employee');
         if ($this->validEmployee($id)) {
-            $this->result(PsmAssignments::addSalesman($id), $this->l('Comercial añadido. Ponle su comisión en «Ver ficha» y asígnale clientes.'));
+            $this->giveProfile($id);
+        }
+    }
+
+    private function processTakeProfile()
+    {
+        PsmProfile::takeFrom((int) Tools::getValue('psm_employee'))
+            ? $this->ok($this->l('Ha vuelto al perfil que tenía. Sigue en la lista de comerciales con sus ventas.'))
+            : $this->error($this->l('No tenía otro perfil antes. Cámbiaselo en Parámetros avanzados > Equipo.'));
+    }
+
+    private function processNewSalesman()
+    {
+        $result = PsmProfile::createEmployee(
+            trim((string) Tools::getValue('new_firstname')),
+            trim((string) Tools::getValue('new_lastname')),
+            trim((string) Tools::getValue('new_email')),
+            (string) Tools::getValue('new_password')
+        );
+        $result === true
+            ? $this->ok($this->l('Comercial creado. Ya puede entrar en el back-office con su correo y su contraseña. Ponle su comisión en «Ver ficha» y asígnale clientes.'))
+            : $this->error(Tools::safeOutput($result));
+    }
+
+    private function processSaveProfile()
+    {
+        $this->result(PsmProfile::savePermissions(Tools::getValue('areas', []), Tools::getValue('menus', [])), $this->l('Permisos del perfil Comercial guardados.'));
+    }
+
+    private function processCreateProfile()
+    {
+        $this->result(PsmProfile::create() && PsmProfile::grantOwnPages(), $this->l('Perfil Comercial creado. Dáselo a cada comercial desde su ficha.'));
+    }
+
+    private function processUndoProfile()
+    {
+        $left = PsmProfile::undo();
+        $this->ok($this->l('Cada empleado ha vuelto al perfil que tenía. Las carteras, las ventas y las comisiones no se han tocado.'));
+        if ($left) {
+            $this->messages .= $this->module->displayWarning(sprintf(
+                $this->l('No tenían otro perfil antes, así que siguen en el de Comercial, que ya no tiene ningún permiso: %s. Cámbiales el perfil o bórralos en Parámetros avanzados > Equipo.'),
+                Tools::safeOutput(implode(', ', $left))
+            ));
         }
     }
 
@@ -171,7 +278,7 @@ class PsmBackoffice
     {
         if (PsmAssignments::removeSalesman((int) Tools::getValue('psm_employee'))) {
             unset($_GET['psm_employee'], $_POST['psm_employee']);
-            $this->ok($this->l('Comercial quitado de la lista.'));
+            $this->ok($this->l('Comercial quitado de la lista. Si le habías dado el perfil Comercial, ha vuelto al que tenía.'));
         } else {
             $this->error($this->l('No se puede quitar porque tiene ventas o pagos apuntados. Pasa su cartera a otro comercial: su historial se conserva.'));
         }
@@ -351,6 +458,9 @@ class PsmBackoffice
             return;
         }
         $restricted = array_diff(array_map('intval', (array) Tools::getValue('restricted', [])), [(int) _PS_ADMIN_PROFILE_]);
+        if (PsmProfile::getId()) {
+            $restricted[] = PsmProfile::getId();
+        }
         $managers = array_diff(array_map('intval', (array) Tools::getValue('managers', [])), $restricted);
         PsmSettings::setIds('PSM_RESTRICTED_PROFILES', $restricted);
         PsmSettings::setIds('PSM_MANAGER_PROFILES', $managers);
@@ -360,6 +470,7 @@ class PsmBackoffice
         foreach (['PSM_BLOCK_STATS', 'PSM_EMAIL_NOTIFICATIONS', 'PSM_SHOW_DASHBOARD', 'PSM_SHOW_CUSTOMER'] as $key) {
             PsmSettings::set($key, (int) (bool) Tools::getValue($key));
         }
+        PsmProfile::grantOwnPages();
         $this->ok($this->l('Ajustes guardados.'));
     }
 
@@ -511,6 +622,7 @@ class PsmBackoffice
             foreach ($total as $key => $value) {
                 $total[$key] = $value + $row[$key];
             }
+            $row['access'] = $this->accessLabel($row);
             $row['url'] = $this->url(['psm_employee' => (int) $row['id_employee'], 'psm_period' => $period[0], 'psm_from' => $from, 'psm_to' => $to]);
         }
         unset($row);
@@ -521,6 +633,7 @@ class PsmBackoffice
             'psm_total' => $total[0],
             'psm_action' => $this->url(),
             'psm_employees' => $this->employees(),
+            'psm_profile_id' => PsmProfile::getId(),
             'psm_old_from' => date('Y') . '-01-01',
         ]);
     }
@@ -528,7 +641,7 @@ class PsmBackoffice
     private function renderSalesman($id)
     {
         list($period, $from, $to) = $this->period();
-        $keep = ['psm_employee' => $id];
+        $keep = $this->own ? [] : ['psm_employee' => $id];
         $params = $keep + ['psm_period' => $period, 'psm_from' => $from, 'psm_to' => $to];
         $summary = $this->money(PsmCommissions::summary($from, $to, $id), ['sales', 'average', 'commission', 'pending_commission', 'total_commission', 'paid', 'due']);
         $pagination = $this->pagination(PsmCommissions::countOrders($id, $from, $to), self::PER_PAGE, $params);
@@ -544,7 +657,9 @@ class PsmBackoffice
         unset($row);
 
         return $this->module->renderTpl('admin/salesman.tpl', $this->periodVars($keep) + [
+            'psm_own' => (bool) $this->own,
             'psm_s' => $summary[0],
+            'psm_access' => $this->own ? null : $this->accessVars($id),
             'psm_orders' => $this->orderRows(PsmCommissions::employeeOrders($id, $from, $to, ($pagination['page'] - 1) * self::PER_PAGE, self::PER_PAGE)),
             'psm_pagination' => $pagination,
             'psm_months' => $this->money(PsmCommissions::months($id), ['sales', 'commission']),
@@ -552,9 +667,38 @@ class PsmBackoffice
             'psm_payments' => $this->money($payments, ['amount']),
             'psm_action' => $this->url($params),
             'psm_back' => $this->url(),
-            'psm_customers_url' => $this->module->getModuleUrl(['psm_tab' => 'customers', 'f_salesman' => $id]),
+            'psm_customers_url' => $this->own ? $this->context->link->getAdminLink('AdminCustomers')
+                : $this->module->getModuleUrl(['psm_tab' => 'customers', 'f_salesman' => $id]),
             'psm_today' => date('Y-m-d'),
         ]);
+    }
+
+    private function accessVars($id)
+    {
+        $salesman = PsmAssignments::getSalesman($id);
+        $profile = $salesman ? Profile::getProfile((int) $salesman['id_profile'], (int) $this->context->language->id) : null;
+        $previous = $salesman && (int) $salesman['prev_profile'] ? Profile::getProfile((int) $salesman['prev_profile'], (int) $this->context->language->id) : null;
+
+        return [
+            'label' => $this->accessLabel($salesman),
+            'deleted' => !$salesman || $salesman['deleted'],
+            'super' => $salesman && (int) $salesman['id_profile'] === (int) _PS_ADMIN_PROFILE_,
+            'has' => $salesman && PsmProfile::getId() && (int) $salesman['id_profile'] === PsmProfile::getId(),
+            'available' => (bool) PsmProfile::getId(),
+            'profile' => $profile ? $profile['name'] : '',
+            'previous' => $previous ? $previous['name'] : '',
+        ];
+    }
+
+    private function accessLabel($salesman)
+    {
+        if (!$salesman || $salesman['deleted']) {
+            return '';
+        }
+
+        return (int) $salesman['id_profile'] !== (int) _PS_ADMIN_PROFILE_
+            && in_array((int) $salesman['id_profile'], PsmSettings::getIds('PSM_RESTRICTED_PROFILES'), true)
+            ? $this->l('Solo sus clientes') : $this->l('Lo ve todo');
     }
 
     private function customerFilter()
@@ -619,9 +763,9 @@ class PsmBackoffice
 
     private function renderInactive()
     {
-        $id = (int) Tools::getValue('psm_employee');
+        $id = $this->employeeId();
         $days = (int) PsmSettings::get('PSM_INACTIVE_DAYS');
-        $params = $id ? ['psm_employee' => $id] : [];
+        $params = $id && !$this->own ? ['psm_employee' => $id] : [];
         $pagination = $this->pagination(PsmCommissions::countInactive($id, $days), self::PER_PAGE, $params);
         $rows = PsmCommissions::inactiveCustomers($id, $days, ($pagination['page'] - 1) * self::PER_PAGE, self::PER_PAGE);
         foreach ($rows as &$row) {
@@ -631,6 +775,7 @@ class PsmBackoffice
         unset($row);
 
         return $this->module->renderTpl('admin/inactive.tpl', [
+            'psm_own' => (bool) $this->own,
             'psm_action' => $this->url($params),
             'psm_form' => $this->getForm(),
             'psm_days' => $days,
@@ -653,11 +798,12 @@ class PsmBackoffice
         $profiles = [];
         foreach (Profile::getProfiles($idLang) as $profile) {
             if ((int) $profile['id_profile'] !== (int) _PS_ADMIN_PROFILE_) {
+                $profile['own'] = (int) $profile['id_profile'] === PsmProfile::getId();
                 $profiles[] = $profile;
             }
         }
 
-        return $this->module->renderTpl('admin/settings.tpl', [
+        return $this->renderProfile() . $this->module->renderTpl('admin/settings.tpl', [
             'psm_action' => $this->url(),
             'psm_settings' => $settings,
             'psm_rate' => str_replace('.', ',', (string) (float) PsmSettings::get('PSM_DEFAULT_RATE')),
@@ -666,6 +812,33 @@ class PsmBackoffice
             'psm_managers' => PsmSettings::getIds('PSM_MANAGER_PROFILES'),
             'psm_order_states' => OrderState::getOrderStates($idLang),
             'psm_states_on' => PsmSettings::getCommissionStates(),
+        ]);
+    }
+
+    private function renderProfile()
+    {
+        $menus = [];
+        foreach (PsmProfile::getModuleMenus((int) $this->context->language->id) as $menu) {
+            $menu['on'] = in_array($menu['class_name'], PsmProfile::getMenus(), true);
+            $menus[] = $menu;
+        }
+
+        return $this->module->renderTpl('admin/profile.tpl', [
+            'psm_action' => $this->url(),
+            'psm_profile_id' => PsmProfile::getId(),
+            'psm_areas_on' => PsmProfile::getAreas(),
+            'psm_menus' => $menus,
+            'psm_areas' => [
+                'orders' => $this->l('Ver los pedidos de sus clientes'),
+                'orders_create' => $this->l('Crear pedidos para sus clientes'),
+                'orders_edit' => $this->l('Cambiar el estado de los pedidos y modificarlos (ojo: marcar un pedido como pagado le da su comisión)'),
+                'customers' => $this->l('Ver sus clientes y direcciones'),
+                'customers_edit' => $this->l('Crear clientes y modificar los suyos'),
+                'carts' => $this->l('Ver los carritos de sus clientes'),
+                'messages' => $this->l('Leer y contestar los mensajes de sus clientes'),
+                'returns' => $this->l('Ver las devoluciones y los abonos de sus clientes'),
+                'catalog' => $this->l('Ver el catálogo (también los precios de coste)'),
+            ],
         ]);
     }
 
@@ -680,7 +853,7 @@ class PsmBackoffice
 
     private function export()
     {
-        $id = (int) Tools::getValue('psm_employee');
+        $id = $this->employeeId();
         list(, $from, $to) = $this->period();
         $lines = [];
         $number = function ($value) {

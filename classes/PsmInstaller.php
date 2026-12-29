@@ -37,6 +37,8 @@ class PsmInstaller
                 `commission_rate` DECIMAL(5,2) NOT NULL DEFAULT 0,
                 `phone` VARCHAR(32) NOT NULL DEFAULT \'\',
                 `show_to_customer` TINYINT(1) UNSIGNED NOT NULL DEFAULT 1,
+                `prev_profile` INT UNSIGNED NOT NULL DEFAULT 0,
+                `prev_tab` INT UNSIGNED NOT NULL DEFAULT 0,
                 `date_add` DATETIME NOT NULL,
                 PRIMARY KEY (`id_employee`)
             ' . $end)
@@ -68,6 +70,12 @@ class PsmInstaller
                 `position` INT UNSIGNED NOT NULL DEFAULT 0,
                 PRIMARY KEY (`id_rule`)
             ' . $end);
+
+        // Columnas añadidas en 6.1.0
+        if ($ok && !$db->executeS('SHOW COLUMNS FROM `' . $p . 'employee` LIKE \'prev_profile\'')) {
+            $ok = $db->execute('ALTER TABLE `' . $p . 'employee`
+                ADD `prev_profile` INT UNSIGNED NOT NULL DEFAULT 0, ADD `prev_tab` INT UNSIGNED NOT NULL DEFAULT 0');
+        }
 
         // Todo empleado con cartera es un comercial
         return $ok && $db->execute('INSERT IGNORE INTO `' . $p . 'employee` (id_employee, commission_rate, date_add)
@@ -112,12 +120,12 @@ class PsmInstaller
         }
 
         $dir = _PS_MODULE_DIR_ . 'personalsalesmen/';
-        foreach (['src', 'config', 'sql', 'controllers', 'views/templates/emails'] as $folder) {
+        foreach (['src', 'config', 'sql', 'views/templates/emails'] as $folder) {
             if (is_dir($dir . $folder)) {
                 Tools::deleteDirectory($dir . $folder, true);
             }
         }
-        $files = ['autoload.php', 'check_hooks.php', 'clean_and_reload.php', 'debug.php', 'diagnose_hooks.php', 'fix_hooks_db.php',
+        $files = ['controllers/admin/AdminPersonalSalesmenController.php', 'autoload.php', 'check_hooks.php', 'clean_and_reload.php', 'debug.php', 'diagnose_hooks.php', 'fix_hooks_db.php',
             'investigate_cache.php', 'regenerate_hooks_cache.php', 'test_module.php', 'composer.json', 'module_load.log', 'hook_test.log',
             'views/templates/admin/assignments.html.twig', 'views/templates/admin/configure.html.twig', 'views/templates/admin/index.html.twig'];
         foreach ($files as $file) {

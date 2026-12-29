@@ -109,8 +109,12 @@ class PsmAccess
         $controller = (string) $request->attributes->get('_legacy_controller');
         $route = (string) $request->attributes->get('_route');
 
+        if ($route === 'admin_common_notifications') {
+            $this->sendNotifications();
+        }
+
         if ($this->isGlobalPage($controller) || ($controller === 'AdminSlip' && strpos((string) $request->getPathInfo(), 'pdf-by-date') !== false)) {
-            $this->deny('Tu perfil no tiene acceso a los datos de toda la tienda.', 'AdminDashboard', $request->isXmlHttpRequest());
+            $this->deny('Tu perfil no tiene acceso a los datos de toda la tienda.', $this->home(), $request->isXmlHttpRequest());
         }
         if (!in_array($controller, self::$watched, true) && strpos($route, 'admin_orders_') !== 0 && strpos($route, 'admin_customer') !== 0
             && strpos($route, 'admin_carts_') !== 0 && strpos($route, 'addresses_') === false) {
@@ -131,9 +135,29 @@ class PsmAccess
         }
         foreach ($data as $values) {
             if (!$this->checkValues($values)) {
-                $this->deny($message, in_array($controller, self::$watched, true) ? $controller : 'AdminDashboard', $request->isXmlHttpRequest());
+                $this->deny($message, in_array($controller, self::$watched, true) ? $controller : $this->home(), $request->isXmlHttpRequest());
             }
         }
+    }
+
+    /** La campana de arriba trae los últimos pedidos, clientes y mensajes de toda la tienda: se quitan los ajenos */
+    private function sendNotifications()
+    {
+        $notification = new Notification();
+        $elements = method_exists($notification, 'getActiveLastElements') ? $notification->getActiveLastElements() : $notification->getLastElements();
+        foreach ($elements as &$element) {
+            $results = [];
+            foreach ((array) $element['results'] as $row) {
+                if (PsmAssignments::hasCustomer($this->idEmployee, (int) $row['id_customer'])) {
+                    $results[] = $row;
+                }
+            }
+            $element = ['total' => count($results), 'results' => $results];
+        }
+        unset($element);
+        header('Content-Type: application/json');
+        echo json_encode($elements);
+        exit;
     }
 
     /** Buscador de clientes al crear un pedido: solo devuelve los suyos */
@@ -171,7 +195,7 @@ class PsmAccess
         $ajax = (bool) Tools::getValue('ajax');
 
         if ($this->isGlobalPage($name)) {
-            $this->deny('Tu perfil no tiene acceso a los datos de toda la tienda.', 'AdminDashboard', $ajax);
+            $this->deny('Tu perfil no tiene acceso a los datos de toda la tienda.', $this->home(), $ajax);
         }
         if ($name === 'AdminSearch') {
             $this->guardSearch();
@@ -184,7 +208,7 @@ class PsmAccess
         // Los PDF por fechas o por estado juntan documentos de todos los clientes
         if ($name === 'AdminPdf' && !Tools::getValue('id_order') && !Tools::getValue('id_order_invoice') && !Tools::getValue('id_order_slip')
             && !Tools::getValue('id_delivery') && !Tools::getValue('id_order_return')) {
-            $this->deny('Tu perfil no tiene acceso a los datos de toda la tienda.', 'AdminDashboard', $ajax);
+            $this->deny('Tu perfil no tiene acceso a los datos de toda la tienda.', $this->home(), $ajax);
         }
         if (!$this->checkValues($_GET) || !$this->checkValues($_POST)) {
             $this->deny($message, $name === 'AdminPdf' ? 'AdminOrders' : $name, $ajax);
@@ -299,6 +323,12 @@ class PsmAccess
         }
 
         return PsmAssignments::hasCustomer($this->idEmployee, (int) $idCustomer);
+    }
+
+    /** Página segura a la que volver: el perfil Comercial no tiene acceso al panel de control */
+    private function home()
+    {
+        return PsmAssignments::isSalesman($this->idEmployee) ? PsmProfile::TAB : 'AdminDashboard';
     }
 
     private function deny($message, $controller, $ajax)

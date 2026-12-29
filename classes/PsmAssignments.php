@@ -36,7 +36,7 @@ class PsmAssignments
     /** Todos los comerciales, también los empleados borrados que tienen ventas o pagos */
     public static function getSalesmen()
     {
-        $rows = Db::getInstance()->executeS('SELECT s.*, e.email, IFNULL(e.active, 0) AS active,
+        $rows = Db::getInstance()->executeS('SELECT s.*, e.email, IFNULL(e.id_profile, 0) AS id_profile, IFNULL(e.active, 0) AS active,
                 IF(e.id_employee IS NULL, 1, 0) AS deleted, TRIM(CONCAT(IFNULL(e.firstname, \'\'), \' \', IFNULL(e.lastname, \'\'))) AS name
             FROM ' . self::table('employee') . ' s
             LEFT JOIN `' . _DB_PREFIX_ . 'employee` e ON e.id_employee = s.id_employee
@@ -81,6 +81,8 @@ class PsmAssignments
             || $db->getValue('SELECT COUNT(*) FROM ' . self::table('payment') . ' WHERE id_employee = ' . $id)) {
             return false;
         }
+        // Se comprueba antes: el perfil anterior está en la fila que se borra
+        PsmProfile::takeFrom($id);
         self::deleteBy('id_employee', $id);
 
         return $db->delete('personalsalesmen_employee', 'id_employee = ' . $id);
