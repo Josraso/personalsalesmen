@@ -1,0 +1,6 @@
+Hello {employee_name},
+
+These customers of yours have not bought for more than {days} days. There are {total} in total; up to 50 are listed here, most recent buyers first.
+
+{customers_txt}
+{shop_name}

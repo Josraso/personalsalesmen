@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Inactive customers</title></head>
+<body style="font-family:Arial,sans-serif;font-size:14px;color:#333;margin:0;padding:20px">
+<div style="max-width:600px;margin:0 auto">
+<p>Hello {employee_name},</p>
+<p>These customers of yours have not bought for more than {days} days. There are {total} in total; up to 50 are listed here, most recent buyers first.</p>
+<table style="width:100%;border-collapse:collapse"><tr><th align="left" style="padding:6px">Customer</th><th align="left" style="padding:6px">Last order</th><th align="left" style="padding:6px">Days</th></tr>{customers_html}</table>
+<p style="color:#777;font-size:12px;margin-top:30px">{shop_name}</p>
+</div>
+</body>
+</html>

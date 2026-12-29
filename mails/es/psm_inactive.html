@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Clientes sin comprar</title></head>
+<body style="font-family:Arial,sans-serif;font-size:14px;color:#333;margin:0;padding:20px">
+<div style="max-width:600px;margin:0 auto">
+<p>Hola, {employee_name}:</p>
+<p>Estos clientes tuyos llevan más de {days} días sin comprar. Son {total} en total; aquí tienes hasta 50, empezando por los que compraron más tarde.</p>
+<table style="width:100%;border-collapse:collapse"><tr><th align="left" style="padding:6px">Cliente</th><th align="left" style="padding:6px">Último pedido</th><th align="left" style="padding:6px">Días</th></tr>{customers_html}</table>
+<p style="color:#777;font-size:12px;margin-top:30px">{shop_name}</p>
+</div>
+</body>
+</html>

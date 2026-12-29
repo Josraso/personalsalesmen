@@ -1,0 +1,6 @@
+Hola, {employee_name}:
+
+Estos clientes tuyos llevan más de {days} días sin comprar. Son {total} en total; aquí tienes hasta 50, empezando por los que compraron más tarde.
+
+{customers_txt}
+{shop_name}

@@ -1,0 +1,12 @@
+Hola, {employee_name}:
+
+Un cliente tuyo ha hecho un pedido.
+
+Cliente: {customer_name}
+Pedido: {order_id} ({order_reference})
+Total: {order_total}
+Forma de pago: {order_payment}
+
+Ver el pedido: {order_link}
+
+{shop_name}
